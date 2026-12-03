@@ -61,18 +61,86 @@
             alert("Thiếu mã số học sinh trên URL!");
         }
 
+        // Cấu hình tọa độ điểm chuẩn và bán kính chặn cứng (đơn vị: mét)
+        const SCHOOL_LAT = 16.4637; // Sửa thành vĩ độ thực tế
+        const SCHOOL_LNG = 107.5909; // Sửa thành kinh độ thực tế
+        const MAX_DISTANCE_METERS = 150; // Vượt ngưỡng này sẽ chặn cứng
+
+        function tinhKhoangCachMet(lat1, lon1, lat2, lon2) {
+            const R = 6371000;
+            const toRad = (deg) => (deg * Math.PI) / 180;
+            const dLat = toRad(lat2 - lat1);
+            const dLon = toRad(lon2 - lon1);
+            const a =
+                Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
         // 3. Hàm điểm danh nhanh
         function checkIn() {
             if(!currentID) return;
-            const gio = new Date().getHours();
-            const phut = new Date().getMinutes();
-            // Nếu sau 7h15 thì tính là trễ (Đạt có thể chỉnh lại số này)
-            const tt = (gio > 7 || (gio === 7 && phut > 15)) ? "Trễ" : "Có mặt";
-            
-            database.ref('users/' + currentID).update({
-                trang_thai: tt,
-                gio_diem_danh: new Date().toLocaleTimeString('vi-VN', { hour12: false })
-            }).then(() => alert("Đã điểm danh: " + tt));
+            if (!navigator.geolocation) {
+                return alert("Trình duyệt không hỗ trợ định vị. Vui lòng dùng trình duyệt khác để điểm danh!");
+            }
+
+            const btn = document.querySelector('.btn-checkin');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerText = "ĐANG KIỂM TRA VỊ TRÍ...";
+            }
+
+            const resetBtn = () => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerText = "BẤM ĐIỂM DANH NHANH";
+                }
+            };
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const lat = pos.coords.latitude;
+                    const lng = pos.coords.longitude;
+                    const khoangCach = Math.round(tinhKhoangCachMet(lat, lng, SCHOOL_LAT, SCHOOL_LNG));
+
+                    if (khoangCach > MAX_DISTANCE_METERS) {
+                        resetBtn();
+                        return alert(`ĐIỂM DANH BỊ TỪ CHỐI: Bạn đang cách vị trí chuẩn ${khoangCach}m (chỉ cho phép trong phạm vi ${MAX_DISTANCE_METERS}m).`);
+                    }
+
+                    const gio = new Date().getHours();
+                    const phut = new Date().getMinutes();
+                    // Nếu sau 7h15 thì tính là trễ (Đạt có thể chỉnh lại số này)
+                    const tt = (gio > 7 || (gio === 7 && phut > 15)) ? "Trễ" : "Có mặt";
+
+                    database.ref('users/' + currentID).update({
+                        trang_thai: tt,
+                        gio_diem_danh: new Date().toLocaleTimeString('vi-VN', { hour12: false }),
+                        vi_tri: {
+                            lat: lat,
+                            lng: lng,
+                            khoang_cach_m: khoangCach,
+                            cap_nhat_luc: new Date().toLocaleString('vi-VN')
+                        }
+                    }).then(() => {
+                        resetBtn();
+                        alert(`Đã điểm danh: ${tt} (Khoảng cách: ${khoangCach}m)`);
+                    }).catch(() => {
+                        resetBtn();
+                        alert("Lỗi ghi dữ liệu lên hệ thống, vui lòng thử lại!");
+                    });
+                },
+                (err) => {
+                    resetBtn();
+                    if (err.code === 1) {
+                        alert("ĐIỂM DANH BỊ CHẶN: Bạn đã từ chối quyền truy cập vị trí. Hãy bật quyền Vị trí trên trình duyệt và thử lại.");
+                    } else {
+                        alert("Không xác định được vị trí GPS. Hãy bật định vị/GPS trên thiết bị và thử lại.");
+                    }
+                },
+                { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+            );
         }
 
         // 4. Hàm gửi đơn xin nghỉ
