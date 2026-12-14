@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Theo Dõi - WORKCHECK</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <script src="firebase.config.js"></script>
+    <style>
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: url('https://static.vinwonders.com/2023/02/kinh-thanh-hue-4.jpg') no-repeat center center fixed;
+            background-size: cover;
+            font-family: sans-serif;
+        }
+        .glass-card {
+            background: rgba(0, 0, 0, 0.82);
+            backdrop-filter: blur(15px);
+            padding: 40px;
+            border-radius: 25px;
+            color: white;
+            text-align: center;
+            width: 350px;
+            max-width: 90vw;
+            border: 1px solid rgba(85, 239, 196, 0.4);
+        }
+        .status-box { background: rgba(255,255,255,0.1); padding: 20px; border-radius: 15px; margin: 20px 0; }
+        h2 { color: #55efc4; margin: 0; text-transform: uppercase; }
+        .btn-exit { background: #636e72; color: #fff; border: none; padding: 8px 20px; border-radius: 6px; cursor: pointer; margin-top: 10px; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="glass-card">
+        <p style="opacity: 0.7; letter-spacing: 1px;">GIÁM SÁT THỜI GIAN THỰC</p>
+        <h2 id="p-ten">ĐANG TẢI...</h2>
+
+        <div class="status-box">
+            <p>Trạng thái: <b id="p-status" style="color: #55efc4;">...</b></p>
+            <p>Điểm chuyên cần: <b id="p-diem" style="font-size: 24px;">0</b></p>
+        </div>
+
+        <p style="font-size: 12px; opacity: 0.6;">Cập nhật lúc: <span id="p-gio">--:--</span></p>
+        <button class="btn-exit" onclick="logout()">THOÁT</button>
+    </div>
+
+    <script>
+        const layURL = new URLSearchParams(window.location.search);
+        const idHocSinh = (layURL.get('id') || '').trim().toUpperCase();
+
+        if (!idHocSinh || sessionStorage.getItem('wc_auth_role') !== 'parent' || sessionStorage.getItem('wc_auth_id') !== idHocSinh) {
+            alert("Vui lòng đăng nhập đúng mã phụ huynh và mật khẩu!");
+            window.location.href = 'index.html';
+        }
+
+        function logout() {
+            sessionStorage.removeItem('wc_auth_id');
+            sessionStorage.removeItem('wc_auth_role');
+            window.location.href = 'index.html';
+        }
+
+        if (idHocSinh && typeof database !== 'undefined') {
+            database.ref('users/' + idHocSinh).on('value', (snap) => {
+                const d = snap.val();
+                if (d) {
+                    document.getElementById('p-ten').innerText = d.ten;
+                    document.getElementById('p-status').innerText = d.trang_thai || "Ngoại tuyến";
+                    document.getElementById('p-diem').innerText = d.diem_ren_luyen || 0;
+                    document.getElementById('p-gio').innerText = new Date().toLocaleTimeString('vi-VN');
+                } else {
+                    document.getElementById('p-ten').innerText = "KHÔNG TÌM THẤY";
+                }
+            });
+        } else {
+            document.getElementById('p-ten').innerText = "THIẾU ID";
+        }
+    </script>
+</body>
+</html>

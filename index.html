@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Đăng Nhập - WORKCHECK</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --url-anh-nen: url('https://static.vinwonders.com/2023/02/kinh-thanh-hue-4.jpg');
+        }
+
+        body {
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Inter', sans-serif;
+            color: white;
+            background: linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.5)),
+                        var(--url-anh-nen) no-repeat center center fixed;
+            background-size: cover;
+            overflow: hidden;
+        }
+
+        .login-card {
+            background: rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 30px;
+            padding: 45px 38px;
+            width: 360px;
+            max-width: 90vw;
+            text-align: center;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+        }
+
+        h1 {
+            margin: 0 0 8px 0;
+            font-size: 28px;
+            font-weight: 700;
+            letter-spacing: 1px;
+        }
+
+        p {
+            margin: 0 0 26px 0;
+            font-size: 14px;
+            opacity: 0.78;
+        }
+
+        .input-group {
+            margin-bottom: 16px;
+            text-align: left;
+        }
+
+        label {
+            display: block;
+            font-size: 12px;
+            margin-bottom: 7px;
+            margin-left: 4px;
+            text-transform: uppercase;
+            font-weight: 600;
+            opacity: 0.85;
+        }
+
+        input {
+            width: 100%;
+            padding: 14px 15px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            background: rgba(255, 255, 255, 0.12);
+            color: white;
+            font-size: 15px;
+            outline: none;
+            box-sizing: border-box;
+            transition: 0.25s;
+        }
+
+        input::placeholder {
+            color: rgba(255, 255, 255, 0.55);
+        }
+
+        input:focus {
+            border-color: #55efc4;
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        button {
+            width: 100%;
+            padding: 15px;
+            margin-top: 8px;
+            border-radius: 12px;
+            border: none;
+            background: linear-gradient(135deg, #00b894 0%, #00cec9 100%);
+            color: #06202a;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: 0.25s;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.25);
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 14px 28px rgba(0, 206, 201, 0.35);
+        }
+
+        .footer-text {
+            margin-top: 24px;
+            font-size: 12px;
+            opacity: 0.6;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="login-card">
+        <h1>WORKCHECK</h1>
+        <p>Nhập mã định danh và mật khẩu để đăng nhập</p>
+
+        <div class="input-group">
+            <label>Mã định danh</label>
+            <input type="text" id="user-id" placeholder="VD: GV01, HS01, PH01..." autocomplete="username">
+        </div>
+
+        <div class="input-group">
+            <label>Mật khẩu</label>
+            <input type="password" id="user-password" placeholder="Nhập mật khẩu..." autocomplete="current-password">
+        </div>
+
+        <button id="btn-login" onclick="handleLogin()">ĐĂNG NHẬP HỆ THỐNG</button>
+
+        <div class="footer-text">
+            Xác thực tài khoản • Điểm danh GPS • Theo dõi thời gian thực
+        </div>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <script src="firebase.config.js"></script>
+    <script>
+        sessionStorage.removeItem('wc_auth_id');
+        sessionStorage.removeItem('wc_auth_role');
+
+        document.getElementById('user-password').addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') handleLogin();
+        });
+
+        function handleLogin() {
+            const id = document.getElementById('user-id').value.trim().toUpperCase();
+            const password = document.getElementById('user-password').value;
+
+            if (!id || !password) {
+                return alert("Vui lòng nhập đầy đủ mã định danh và mật khẩu!");
+            }
+
+            if (typeof database === 'undefined') {
+                return alert("Không kết nối được cơ sở dữ liệu!");
+            }
+
+            const btn = document.getElementById('btn-login');
+            btn.disabled = true;
+            btn.innerText = "ĐANG XÁC THỰC...";
+
+            const resetBtn = () => {
+                btn.disabled = false;
+                btn.innerText = "ĐĂNG NHẬP HỆ THỐNG";
+            };
+
+            if (id.startsWith('GV')) {
+                database.ref('users/' + id).once('value').then((snap) => {
+                    resetBtn();
+                    const acc = snap.val();
+                    if (!acc || !acc.mat_khau) {
+                        return alert("Tài khoản giáo viên/quản lý chưa tồn tại hoặc chưa có mật khẩu!");
+                    }
+                    if (String(acc.mat_khau) !== password) {
+                        return alert("Sai mật khẩu!");
+                    }
+                    sessionStorage.setItem('wc_auth_id', id);
+                    sessionStorage.setItem('wc_auth_role', 'teacher');
+                    window.location.href = `teacher.html?id=${encodeURIComponent(id)}`;
+                }).catch(() => {
+                    resetBtn();
+                    alert("Lỗi xác thực tài khoản!");
+                });
+                return;
+            }
+
+            if (id.startsWith('HS')) {
+                database.ref('users/' + id).once('value').then((snap) => {
+                    resetBtn();
+                    const student = snap.val();
+                    if (!student) {
+                        return alert("Không tìm thấy mã tài khoản này!");
+                    }
+                    const expectedPass = student.mat_khau ? String(student.mat_khau) : "123456";
+                    if (password !== expectedPass) {
+                        return alert("Sai mật khẩu!");
+                    }
+                    sessionStorage.setItem('wc_auth_id', id);
+                    sessionStorage.setItem('wc_auth_role', 'student');
+                    window.location.href = `student.html?id=${encodeURIComponent(id)}`;
+                }).catch(() => {
+                    resetBtn();
+                    alert("Lỗi xác thực tài khoản!");
+                });
+                return;
+            }
+
+            if (id.startsWith('PH')) {
+                const studentID = id.replace(/^PH/, 'HS');
+                database.ref('users/' + studentID).once('value').then((snap) => {
+                    resetBtn();
+                    const student = snap.val();
+                    if (!student) {
+                        return alert("Không tìm thấy hồ sơ liên kết cho mã này!");
+                    }
+                    const expectedParentPass = student.mat_khau_ph ? String(student.mat_khau_ph) : "123456";
+                    if (password !== expectedParentPass) {
+                        return alert("Sai mật khẩu!");
+                    }
+                    sessionStorage.setItem('wc_auth_id', studentID);
+                    sessionStorage.setItem('wc_auth_role', 'parent');
+                    window.location.href = `parent.html?id=${encodeURIComponent(studentID)}`;
+                }).catch(() => {
+                    resetBtn();
+                    alert("Lỗi xác thực tài khoản!");
+                });
+                return;
+            }
+
+            resetBtn();
+            alert("Mã định danh không hợp lệ (dùng tiền tố GV, HS hoặc PH)!");
+        }
+    </script>
+</body>
+</html>

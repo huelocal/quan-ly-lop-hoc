@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Đặt Phòng - Smart Attendee</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <script src="firebase.config.js"></script>
+    <style>
+        body {
+            margin: 0; min-height: 100vh;
+            background: url('https://static.vinwonders.com/2023/02/kinh-thanh-hue-4.jpg') no-repeat center center fixed;
+            background-size: cover; font-family: sans-serif; color: #fff;
+            padding: 20px; box-sizing: border-box;
+        }
+        .wrap { max-width: 960px; margin: 0 auto; display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+        .card {
+            background: rgba(0, 0, 0, 0.82); backdrop-filter: blur(10px);
+            padding: 20px; border-radius: 15px; border: 1px solid rgba(255,255,255,0.12);
+            flex: 1; min-width: 300px;
+        }
+        h3 { margin-top: 0; color: #55efc4; }
+        label { display: block; font-size: 12px; color: #dfe6e9; margin-top: 10px; }
+        input, select {
+            width: 100%; box-sizing: border-box; padding: 9px 10px;
+            margin-top: 4px; border-radius: 6px; border: none; font-size: 14px;
+        }
+        button {
+            padding: 9px 12px; border: none; border-radius: 6px;
+            cursor: pointer; font-weight: bold; margin-top: 10px;
+        }
+        .btn-main { width: 100%; background: #55efc4; color: #000; padding: 11px; }
+        .btn-sub { width: 100%; background: #636e72; color: #fff; padding: 10px; }
+        .btn-ok { background: #00b894; color: #fff; margin-top: 0; }
+        .btn-del { background: #ff7675; color: #fff; margin-top: 0; }
+        table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+        th, td { padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.12); text-align: left; }
+        .badge-ok { color: #55efc4; font-weight: bold; }
+        .badge-wait { color: #ffeaa7; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <div class="card">
+            <h3>ĐẶT PHÒNG HỌC / LÀM VIỆC</h3>
+            <label>Phòng</label>
+            <select id="room_id">
+                <option value="P101">P101 - Phòng học (40 chỗ)</option>
+                <option value="P102">P102 - Phòng thực hành (30 chỗ)</option>
+                <option value="PHOP1">PHOP1 - Phòng họp / Làm việc (15 chỗ)</option>
+            </select>
+
+            <label>Ngày sử dụng</label>
+            <input type="date" id="bk_date">
+
+            <label>Khung giờ (Từ - Đến)</label>
+            <div style="display:flex; gap:8px;">
+                <input type="time" id="bk_start" value="08:00">
+                <input type="time" id="bk_end" value="10:00">
+            </div>
+
+            <label>Người đăng ký / Mã số</label>
+            <input type="text" id="bk_user" placeholder="VD: HS01 - Ngô Hoàng Minh Đạt hoặc GV">
+
+            <label>Mục đích sử dụng</label>
+            <input type="text" id="bk_purpose" placeholder="VD: Sinh hoạt nhóm, họp dự án...">
+
+            <button class="btn-main" onclick="datPhong()">KIỂM TRA &amp; GỬI ĐẶT PHÒNG</button>
+            <button class="btn-sub" onclick="history.back()">QUAY LẠI</button>
+        </div>
+
+        <div class="card" style="flex: 1.5; min-width: 360px; overflow-x:auto;">
+            <h3>LỊCH ĐẶT PHÒNG THỜI GIAN THỰC</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Phòng</th>
+                        <th>Ngày &amp; Giờ</th>
+                        <th>Người đặt / Mục đích</th>
+                        <th>Trạng thái</th>
+                        <th>Duyệt</th>
+                    </tr>
+                </thead>
+                <tbody id="booking-list"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('bk_date').valueAsDate = new Date();
+        var currentBookings = {};
+
+        function toMinutes(hhmm) {
+            var p = hhmm.split(':');
+            return parseInt(p[0], 10) * 60 + parseInt(p[1], 10);
+        }
+
+        function ghiLog(action, detail) {
+            database.ref('audit_logs').push({
+                time: new Date().toLocaleString('vi-VN'),
+                action: action,
+                detail: detail
+            });
+        }
+
+        function datPhong() {
+            var room = document.getElementById('room_id').value;
+            var date = document.getElementById('bk_date').value;
+            var start = document.getElementById('bk_start').value;
+            var end = document.getElementById('bk_end').value;
+            var user = document.getElementById('bk_user').value.trim();
+            var purpose = document.getElementById('bk_purpose').value.trim();
+
+            if (!date || !start || !end || !user || !purpose) {
+                return alert("Vui lòng nhập đầy đủ thông tin đặt phòng!");
+            }
+            var sMin = toMinutes(start);
+            var eMin = toMinutes(end);
+            if (eMin <= sMin) {
+                return alert("Giờ kết thúc phải lớn hơn giờ bắt đầu!");
+            }
+
+            // Kiểm tra xung đột lịch cùng phòng & cùng ngày (bỏ qua lịch đã hủy/từ chối)
+            var conflict = null;
+            Object.keys(currentBookings).forEach(function (k) {
+                var b = currentBookings[k];
+                if (!b || b.status === 'Đã hủy' || b.status === 'Từ chối') return;
+                if (b.room === room && b.date === date) {
+                    var bStart = toMinutes(b.start);
+                    var bEnd = toMinutes(b.end);
+                    if (sMin < bEnd && eMin > bStart) {
+                        conflict = b;
+                    }
+                }
+            });
+
+            if (conflict) {
+                return alert("Trùng lịch phòng " + room + " ngày " + date + " (" + conflict.start + " - " + conflict.end + ") do " + conflict.user + " đặt!");
+            }
+
+            database.ref('bookings').push({
+                room: room,
+                date: date,
+                start: start,
+                end: end,
+                user: user,
+                purpose: purpose,
+                status: 'Chờ duyệt'
+            }).then(function () {
+                ghiLog('Đặt phòng', room + ' ngày ' + date + ' (' + start + '-' + end + ') bởi ' + user);
+                alert("Đã gửi yêu cầu đặt phòng thành công!");
+                document.getElementById('bk_purpose').value = "";
+            });
+        }
+
+        database.ref('bookings').on('value', function (snap) {
+            currentBookings = snap.val() || {};
+            var tbody = document.getElementById('booking-list');
+            tbody.innerHTML = "";
+            snap.forEach(function (child) {
+                var b = child.val();
+                var id = child.key;
+                var cls = b.status === 'Đã duyệt' ? 'badge-ok' : 'badge-wait';
+                tbody.innerHTML += `<tr>
+                    <td><b>${b.room}</b></td>
+                    <td>${b.date}<br><span style="color:#55efc4">${b.start} - ${b.end}</span></td>
+                    <td><b>${b.user}</b><br><small style="color:#dfe6e9">${b.purpose}</small></td>
+                    <td class="${cls}">${b.status}</td>
+                    <td>
+                        <button class="btn-ok" onclick="setBookingStatus('${id}','Đã duyệt')">Duyệt</button>
+                        <button class="btn-del" onclick="setBookingStatus('${id}','Từ chối')">Hủy/Từ chối</button>
+                    </td>
+                </tr>`;
+            });
+        });
+
+        function setBookingStatus(id, st) {
+            database.ref('bookings/' + id).update({ status: st }).then(function () {
+                ghiLog('Cập nhật đặt phòng', 'Mã ' + id + ' -> ' + st);
+            });
+        }
+    </script>
+</body>
+</html>
