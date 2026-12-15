@@ -28,6 +28,14 @@
             box-sizing: border-box;
         }
         .list-card { flex: 1; min-width: 400px; }
+        .list-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .list-header h3 { margin: 0; }
         input {
             width: 100%;
             padding: 10px;
@@ -46,6 +54,7 @@
             margin-bottom: 5px;
         }
         .btn-main { width: 100%; background: #55efc4; margin-top: 8px; padding: 11px; color: #000; }
+        .btn-excel { background: #00b894; color: #fff; padding: 9px 14px; margin-bottom: 0; }
         table { width: 100%; border-collapse: collapse; margin-top: 15px; }
         th, td { padding: 10px; text-align: left; border-bottom: 1px solid #444; font-size: 14px; }
         .btn-del { background: #ff7675; color: white; }
@@ -70,7 +79,10 @@
         </div>
 
         <div class="card list-card">
-            <h3>DANH SÁCH &amp; CHUYÊN CẦN</h3>
+            <div class="list-header">
+                <h3>DANH SÁCH &amp; CHUYÊN CẦN</h3>
+                <button type="button" class="btn-excel" onclick="xuatExcelTreVaNghi()">XUẤT EXCEL (ĐI TRỄ &amp; XIN NGHỈ)</button>
+            </div>
             <table>
                 <thead>
                     <tr>
@@ -93,6 +105,8 @@
             alert("Vui lòng đăng nhập đúng mã quản lý/giáo viên và mật khẩu!");
             window.location.href = 'index.html';
         }
+
+        let danhSachTreVaNghi = [];
 
         function logout() {
             sessionStorage.removeItem('wc_auth_id');
@@ -122,10 +136,36 @@
         database.ref('users').on('value', (snap) => {
             const list = document.getElementById('student-list');
             list.innerHTML = "";
+            danhSachTreVaNghi = [];
+
             snap.forEach((child) => {
                 const s = child.val() || {};
                 const key = child.key;
                 if (key.startsWith('GV')) return;
+
+                const isTre = s.trang_thai === "Trễ";
+                const isXinNghi =
+                    s.trang_thai === "Đang chờ duyệt" ||
+                    s.trang_thai === "Đã duyệt nghỉ" ||
+                    String(s.trang_thai || "").toLowerCase().includes("nghỉ") ||
+                    Boolean(s.ly_do);
+
+                if (isTre || isXinNghi) {
+                    const phanLoai = isTre && isXinNghi
+                        ? "Đi trễ & Xin nghỉ"
+                        : (isTre ? "Đi trễ" : "Xin nghỉ");
+
+                    danhSachTreVaNghi.push({
+                        ma_so: key,
+                        ten: s.ten || "",
+                        phan_loai: phanLoai,
+                        trang_thai: s.trang_thai || "",
+                        gio_diem_danh: s.gio_diem_danh || "",
+                        khoang_cach_m: (s.vi_tri && s.vi_tri.khoang_cach_m !== undefined) ? s.vi_tri.khoang_cach_m : "",
+                        diem: s.diem_ren_luyen ?? 0,
+                        ly_do: s.ly_do || ""
+                    });
+                }
 
                 const lyDoHienThi = s.ly_do ? `<br><small style="color:#ffeaa7">📝 ${s.ly_do}</small>` : "";
                 const nutDuyet = s.ly_do ? `<button class="btn-approve" onclick="pheDuyet('${key}')">DUYỆT NGHỈ</button>` : "";
@@ -148,6 +188,45 @@
                 list.innerHTML += row;
             });
         });
+
+        function formatCsvCell(val) {
+            const str = String(val ?? "").replace(/"/g, '""');
+            return `"${str}"`;
+        }
+
+        function xuatExcelTreVaNghi() {
+            if (!danhSachTreVaNghi.length) {
+                return alert("Hiện chưa có học sinh nào đi trễ hoặc xin nghỉ để xuất Excel!");
+            }
+
+            const headers = ["Mã số", "Họ và tên", "Phân loại", "Trạng thái", "Giờ điểm danh", "Khoảng cách (m)", "Điểm", "Lý do xin nghỉ"];
+            const lines = [headers.map(formatCsvCell).join(",")];
+
+            danhSachTreVaNghi.forEach((item) => {
+                lines.push([
+                    item.ma_so,
+                    item.ten,
+                    item.phan_loai,
+                    item.trang_thai,
+                    item.gio_diem_danh,
+                    item.khoang_cach_m,
+                    item.diem,
+                    item.ly_do
+                ].map(formatCsvCell).join(","));
+            });
+
+            const csvContent = "\uFEFF" + lines.join("\r\n");
+            const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            const ngay = new Date().toISOString().slice(0, 10);
+            link.href = url;
+            link.download = `di-tre-va-xin-nghi-${ngay}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
 
         function pheDuyet(idHS) {
             database.ref('users/' + idHS).update({
